@@ -9,7 +9,7 @@
   const instalado = () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!navigator.standalone;
   // fora do app instalado, o site é só a página de baixar (?navegador=1 libera para testes; ?baixar=1 força a página)
   const MODO_BAIXAR = /[?&]baixar=1/.test(location.search) || (!instalado() && !/[?&]navegador=1/.test(location.search) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^https?:$/.test(location.protocol));
-  const VERSAO = '0.55'; // a cada atualização: aumentar aqui e no versao.json
+  const VERSAO = '0.57'; // a cada atualização: aumentar aqui e no versao.json
   const MODO_TESTE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // só no computador de desenvolvimento (no site, o Recomeçar é só da conta GM)
   const MOBILE = matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) < 600;
   const ICO = window.ICONES || {};
@@ -320,6 +320,7 @@
     estatuaConcha:{nome:'Estátua de concha', w:1, d:1, decor:true, obst:true, fem:true},
     flamingo:   {nome:'Flamingo de jardim', w:1, d:1, decor:true},
     arvoreEncantada:{nome:'Árvore encantada', w:2, d:2, decor:true, obst:true, fem:true},
+    alvoDourado:{nome:'Alvo dourado', w:1, d:1, decor:true, obst:true},
     feiraMed:   {nome:'Barraca de feira', w:2, d:2, decor:true, obst:true, fem:true},
     casaMed:    {nome:'Casa medieval', w:2, d:2, decor:true, obst:true, fem:true},
     pracaMed:   {nome:'Praça do chafariz', w:3, d:3, decor:true, obst:true, fem:true},
@@ -382,7 +383,7 @@
     {tipo:'torreMed', icone:'🛡️', preco:12000, nivel:35}, {tipo:'muralhaMed', icone:'🧱', preco:15000, nivel:40}, {tipo:'moinhoMed', icone:'⚙️', preco:20000, nivel:45},
     {tipo:'temploMed', icone:'⛪', preco:30000, nivel:50}, {tipo:'casteloMed', icone:'🏰', preco:50000, nivel:55},
     // 🏝️ exclusivas da Ilha Tropical: pedem achados raros
-    {tipo:'arvoreEncantada', icone:'🌳', preco:0, nivel:999, premio:true},
+    {tipo:'arvoreEncantada', icone:'🌳', preco:0, nivel:999, premio:true}, {tipo:'alvoDourado', icone:'🎯', preco:0, nivel:999, premio:true},
     {tipo:'flamingo', icone:'🦩', preco:1500, nivel:30, ilha:'tropical', itens:{concha:1}}, {tipo:'cabanaTiki', icone:'🛖', preco:3000, nivel:30, ilha:'tropical', itens:{concha:2}},
     {tipo:'farol', icone:'🗼', preco:5000, nivel:31, ilha:'tropical', itens:{concha:3, perola:1}}, {tipo:'estatuaConcha', icone:'🗿', preco:8000, nivel:32, ilha:'tropical', itens:{perola:2, cristal:1}},
   ];
@@ -539,10 +540,11 @@
   // qual save está mais adiantado: pelo contador de mudanças; o relógio só desempata (relógios de aparelhos diferentes não batem)
   const maisAdiantado = (a, b) => a.rev && b.rev && a.rev !== b.rev ? a.rev > b.rev : (a.salvoEm || 0) > (b.salvoEm || 0);
 
-  // v0.51: curva de XP sem nível máximo (simulada: casual ~nível 25 em 2 semanas, 50 em 2 meses, 100 em ~1 ano)
+  // v0.57: curva de XP mais suave e sem nível máximo (do 11 em diante pede bem menos XP: nível 36 ~3x, nível 50 ~4,5x mais rápido que a v0.51)
+  // ⚠️ se mudar esta curva, mudar também a função xp_prox no Supabase (relatório de sessões)
   const xpProx = n => n <= 10 ? Math.round(30 * Math.pow(n, 1.6) * (1 + 7 * (n - 1) / 9))
-    : n <= 50 ? Math.round(8 * 30 * Math.pow(10, 1.6) * Math.pow(n / 10, 2.4))
-    : Math.round(8 * 30 * Math.pow(10, 1.6) * Math.pow(5, 2.4) * Math.pow(n / 50, 1.6));
+    : n <= 50 ? Math.round(8 * 30 * Math.pow(10, 1.6) * Math.pow(n / 10, 1.45))
+    : Math.round(8 * 30 * Math.pow(10, 1.6) * Math.pow(5, 1.45) * Math.pow(n / 50, 1.15));
   // pets comem ração de pet a cada 6 horas; com fome, ficam deitados e sem habilidade
   const FOME_PET = 6 * 3600 * 1000;
   const temPet = () => Object.keys(PETS).some(k => S.amigos[k]);
@@ -1551,6 +1553,13 @@
       for (let i = 0; i < 7; i++) { const c = mesh(new THREE.CylinderGeometry(.02, .1, .8, 5), 0, 0, 1.05, 0, true, ouro); c.rotation.z = (i - 3) * .32; c.translateY(.25); g.add(c); }
       const base = mesh(new THREE.SphereGeometry(.42, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0, .7, 0, true, ouro); base.scale.set(1, .9, .45); g.add(base);
       g.add(bola(.08, 0xffffff, 0, .95, .22, 10)); return g; }
+    if (t === 'alvoDourado') { // prêmio do Campeão do reino (torneio de arco e flecha)
+      g.add(cil(.05, .06, 1.3, 0x7a4a22, -.32, .65, -.12, 5)); g.add(cil(.05, .06, 1.3, 0x7a4a22, .32, .65, -.12, 5));
+      const ouro = new THREE.MeshStandardMaterial({color:C(0xffc83a), metalness:.6, roughness:.3});
+      [[.5, 0xe8c46a], [.42, 0xffffff], [.33, 0x5aa8ff], [.24, 0xffffff], [.15, 0xff6b5a], [.07, 0xffcf2e]].forEach(([r, c], k) => { const d = cil(r, r, .06, c, 0, 1.05, .02 + k * .012, 24); d.rotation.x = Math.PI / 2; if (k === 0 || k === 5) d.material = ouro; g.add(d); });
+      const fl = cil(.012, .012, .5, 0x6b3f1d, .12, 1.12, .3, 4); fl.rotation.x = 1.25; g.add(fl);
+      g.add(cil(.015, .015, .5, 0x7a4a22, 0, 1.75, 0, 4)); const band = mesh(new THREE.BoxGeometry(.32, .2, .02), 0, .17, 1.9, 0, false, liso(0xd62f2f)); g.add(band);
+      return g; }
     if (t === 'arvoreEncantada') { // prêmio do álbum completo: árvore brilhante com vaga-lumes
       g.add(cil(.22, .32, 1.8, 0x6b4a8a, 0, .9, 0, 8));
       [[0, 2.3, 0, 1.1], [-.6, 1.9, .3, .75], [.6, 2.0, -.2, .8], [.1, 2.8, .2, .7]].forEach(([x, y, z, r]) => { const b = bola(r, 0xb07ae0, x, y, z, 12); b.material = new THREE.MeshStandardMaterial({color:C(0xc49af0), emissive:C(0x7a3ad0), emissiveIntensity:.45, roughness:.6}); g.add(b); });
@@ -1778,6 +1787,7 @@
     if (ZONAS.some(z => !S.zonas.includes(z.key)) && S.nivel >= nivelZona() && S.moedas >= custoZona()) L.push({k:'terra', txt:'🌳 Dá para liberar <b>mais terra</b>! Toque na placa 🔒.', fn:guiarTerra});
     const pr = S.plots.findIndex(pronto); if (pr >= 0) L.push({k:'colher', txt:'🌾 Tem planta <b>pronta</b>! Toque nela para colher.', p3:() => posTile(pr).add(V3(0, 1.2, 0)), el:() => janela ? null : undefined});
     const vz = S.plots.findIndex(p => !p.c); if (vz >= 0 && !MED) L.push({k:'plantar', txt:'🌱 Tem <b>canteiro vazio</b>. Toque nele e plante algo!', p3:() => posTile(vz).add(V3(0, 1, 0)), el:() => janela ? null : undefined});
+    if (MED && estArco().aljavas && S.nivel >= 45) L.push({k:'arco', txt:'🏹 O <b>Torneio de arco e flecha</b> está esperando você! Toque no botão <b>Arco</b>.', el:() => janela ? null : $('#btnArco')});
     if (MED && estCacada().redes) L.push({k:'cacada', txt:'🦋 Suas redinhas estão prontas: que tal uma <b>Caçada mágica</b>?', el:() => janela ? null : $('#btnCacada')});
     return L;
   }
@@ -1857,6 +1867,89 @@
       <button class="btn verde" data-cac-sair>Voltar</button></div>`;
     ov.querySelector('.cac-dica').textContent = '';
     ov.querySelector('[data-cac-sair]').addEventListener('click', () => { ov.remove(); abrir('cacada'); });
+  }
+  // 🏹 Torneio de arco e flecha (Ilha Medieval): 3 fases, 5 flechas por rodada, o alvo de palha anda de um lado para o outro
+  const TORNEIO = [
+    {id:'aprendiz',  nome:'Aprendiz',         emoji:'🥉', vel:.4,  raio:1.15, mira:.55, vento:0,   meta:25, premio:{moedas:3000,  xp:1000}},
+    {id:'cavaleiro', nome:'Cavaleiro',        emoji:'🥈', vel:.6,  raio:1.05, mira:.7, vento:.4,  meta:28, premio:{moedas:8000,  xp:2500}},
+    {id:'campeao',   nome:'Campeão do reino', emoji:'🥇', vel:.7,  raio:1.05, mira:.7, vento:.6,   meta:30, premio:{moedas:20000, xp:6000, decor:'alvoDourado'}},
+  ];
+  const ALJAVAS_MAX = 3, ALJAVA_RECARGA = 2 * 3600 * 1000, FLECHAS = 5;
+  function estArco() { const a = S.arco = S.arco || {aljavas:ALJAVAS_MAX, t:Date.now(), fase:0, recorde:{}, venceu:{}, rodadas:0};
+    while (a.aljavas < ALJAVAS_MAX && Date.now() - a.t >= ALJAVA_RECARGA) { a.aljavas++; a.t += ALJAVA_RECARGA; } if (a.aljavas >= ALJAVAS_MAX) a.t = Date.now(); return a; }
+  function htmlArco() {
+    const a = estArco(), falta = a.aljavas < ALJAVAS_MAX ? ALJAVA_RECARGA - (Date.now() - a.t) : 0;
+    return `<div class="porto-viagem"><div class="pv-ic">🏹</div><div class="pv-txt"><b>Torneio de arco e flecha</b><small>Mire no alvo de palha que anda de um lado para o outro e toque para atirar. São ${FLECHAS} flechas por rodada: o centro dourado vale 10 pontos!</small></div></div>
+      <div class="cac-redes">${'🏹'.repeat(a.aljavas)}${'<i>🏹</i>'.repeat(ALJAVAS_MAX - a.aljavas)} <span>${a.aljavas}/${ALJAVAS_MAX} rodadas${falta ? ` · próxima em ${fmtT(falta / 1000)}` : ''}</span></div>
+      <div class="arco-fases">${TORNEIO.map((f, i) => { const livre = i <= a.fase, ok = a.venceu[f.id];
+        return `<div class="arco-fase ${livre ? '' : 'trava'} ${ok ? 'ok' : ''}"><span class="af-e">${livre ? f.emoji : '🔒'}</span><b>${f.nome}</b>
+          <small>${livre ? `Meta: ${f.meta} pontos${f.vento ? ' · 🍃 com vento' : ''}<br>Recorde: ${a.recorde[f.id] || 0}${ok ? ' · ✅ vencida' : ''}` : `Vença a fase ${TORNEIO[i - 1].nome} para liberar`}</small>
+          ${livre ? `<button class="btn verde" data-acao="arco-ir" data-fase="${i}" ${a.aljavas ? '' : 'disabled'}>Começar</button>` : ''}
+          ${!ok ? `<em>1ª vitória: +${fmtN(f.premio.moedas)} 🪙 +${fmtN(f.premio.xp)} XP${f.premio.decor ? ' + 🎯 Alvo dourado' : ''}</em>` : ''}</div>`; }).join('')}</div>`;
+  }
+  function comecarArco(fi) {
+    const a = estArco(), F = TORNEIO[fi]; if (!F || fi > a.fase || !a.aljavas) return;
+    a.aljavas--; if (a.aljavas === ALJAVAS_MAX - 1) a.t = Date.now(); fechar(); salvar();
+    const ov = document.createElement('div'); ov.id = 'jogoArco';
+    ov.innerHTML = `<div class="cac-topo"><b>🏹 ${F.emoji} ${F.nome}</b><span class="arco-flechas"></span><span class="cac-n">0</span></div><canvas class="arco-cv"></canvas><div class="cac-dica">Toque na tela quando a mira ✛ estiver no centro do alvo!</div>`;
+    document.body.appendChild(ov);
+    const cv = ov.querySelector('canvas'), ctx = cv.getContext('2d'), pts = ov.querySelector('.cac-n'), fl = ov.querySelector('.arco-flechas'), dica = ov.querySelector('.cac-dica');
+    let W = 0, H = 0, dpr = 1; const tam = () => { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; }; tam(); addEventListener('resize', tam);
+    const presas = [], ini = performance.now(); let total = 0, atiradas = 0, voando = null, fim = false, msg = null;
+    let vento = F.vento ? rnd(-F.vento, F.vento) : 0;
+    const R = () => Math.min(W, H) * .17 * F.raio, alvoY = () => H * .38;
+    const alvoX = t => W / 2 + Math.sin((t - ini) / 1000 * F.vel * 1.6) * W * .3;
+    const miraY = t => alvoY() + Math.sin((t - ini) / 1000 * 2.2) * R() * F.mira;
+    const mostrar = () => { fl.textContent = '➶'.repeat(FLECHAS - atiradas); pts.textContent = total; };
+    const anel = d => d < .2 ? 10 : d < .4 ? 8 : d < .6 ? 6 : d < .8 ? 4 : d < 1 ? 2 : 0;
+    const CORES = ['#ffcf2e', '#ff6b5a', '#ffffff', '#5aa8ff', '#ffffff'];
+    const desenhar = t => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#9fd8ff'); g.addColorStop(.6, '#d9f1ff'); g.addColorStop(.6, '#7cc95a'); g.addColorStop(1, '#4f9a3a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.8)'; [[.15, .12], [.7, .08], [.45, .18]].forEach(([x, y], i) => { const xx = ((x * W + (t - ini) / 60 * (i + 1) * .3) % (W + 120)) - 60; ctx.beginPath(); ctx.ellipse(xx, y * H, 46, 16, 0, 0, 7); ctx.fill(); });
+      const ax = alvoX(t), ay = alvoY(), r = R();
+      ctx.fillStyle = '#8b5a2b'; ctx.fillRect(ax - r * .75, ay + r * .6, r * .12, r * 1.4); ctx.fillRect(ax + r * .63, ay + r * .6, r * .12, r * 1.4);
+      ctx.fillStyle = '#e8c46a'; ctx.beginPath(); ctx.arc(ax, ay, r * 1.08, 0, 7); ctx.fill();
+      for (let k = 4; k >= 0; k--) { ctx.fillStyle = CORES[k]; ctx.beginPath(); ctx.arc(ax, ay, r * (k + 1) / 5, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      presas.forEach(p => { const x = ax + p.dx * r, y = ay + p.dy * r; ctx.strokeStyle = '#6b3f1d'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 6, y + 14); ctx.stroke(); ctx.fillStyle = '#ff5a8a'; ctx.beginPath(); ctx.moveTo(x + 6, y + 14); ctx.lineTo(x + 1, y + 20); ctx.lineTo(x + 11, y + 20); ctx.fill(); });
+      if (!fim) { const my = miraY(t); ctx.strokeStyle = '#d62f2f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(W / 2, my, 11, 0, 7); ctx.moveTo(W / 2 - 18, my); ctx.lineTo(W / 2 + 18, my); ctx.moveTo(W / 2, my - 18); ctx.lineTo(W / 2, my + 18); ctx.stroke(); }
+      if (F.vento) { ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`🍃 vento ${vento < -.05 ? '⬅️' : vento > .05 ? '➡️' : '·'} ${Math.round(Math.abs(vento) * 10)}`, 12, 24); }
+      ctx.font = `${Math.round(H * .16)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('🏹', W / 2, H * .97);
+      if (voando) { const k = Math.min(1, (t - voando.t0) / 320), x = W / 2 + (alvoX(t) + voando.dx * R() - W / 2) * k, y = H * .86 + (alvoY() + voando.dy * R() - H * .86) * k; ctx.strokeStyle = '#6b3f1d'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 26); ctx.stroke(); }
+      if (msg && t - msg.t < 900) { ctx.globalAlpha = 1 - (t - msg.t) / 900; ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4; ctx.strokeText(msg.txt, W / 2, H * .7 - (t - msg.t) / 30); ctx.fillText(msg.txt, W / 2, H * .7 - (t - msg.t) / 30); ctx.globalAlpha = 1; }
+    };
+    const atirar = ev => { ev.preventDefault(); if (fim || voando || atiradas >= FLECHAS) return; const t = performance.now(); const r = R(), dvx = vento * r * .9, y = miraY(t); voando = {t0:t, y, dvx, dx:(W / 2 + dvx - alvoX(t)) / r, dy:(y - alvoY()) / r}; atiradas++; mostrar(); somT('clique'); };
+    cv.addEventListener('pointerdown', atirar);
+    const passo = t => {
+      if (fim) return;
+      if (voando && t - voando.t0 >= 320) {
+        const {dx, dy} = voando, d = Math.hypot(dx, dy), p = anel(d);
+        total += p; if (p) { presas.push({dx, dy}); somT('achou'); } msg = {t, txt:p === 10 ? '🎯 Na mosca! +10' : p >= 6 ? `Muito bem! +${p}` : p ? `+${p}` : 'Passou raspando! 🍃'};
+        voando = null; mostrar(); if (F.vento) vento = rnd(-F.vento, F.vento);
+        if (atiradas >= FLECHAS) { fim = true; desenhar(t); setTimeout(() => { removeEventListener('resize', tam); terminarArco(ov, fi, total); }, 900); return; }
+      }
+      desenhar(t); requestAnimationFrame(passo);
+    };
+    mostrar(); requestAnimationFrame(passo);
+  }
+  function terminarArco(ov, fi, total) {
+    const a = estArco(), F = TORNEIO[fi], mult = fi + 1; let moedas = 300 + total * 60 * mult, xp = 100 + total * 20 * mult, primeira = false, recorde = false;
+    if (total > (a.recorde[F.id] || 0)) { a.recorde[F.id] = total; recorde = true; }
+    if (total >= F.meta && !a.venceu[F.id]) { a.venceu[F.id] = primeira = true; moedas += F.premio.moedas; xp += F.premio.xp; if (fi + 1 < TORNEIO.length) a.fase = Math.max(a.fase, fi + 1);
+      if (F.premio.decor) { S.guardados = S.guardados || []; S.guardados.push({uid:'g' + Date.now(), tipo:F.premio.decor}); } }
+    a.rodadas++; S.moedas += moedas; ganharXp(xp); S.stats.arco = (S.stats.arco || 0) + 1; salvar(); tudo();
+    const venceu = total >= F.meta, prox = TORNEIO[fi + 1];
+    ov.querySelector('.cac-dica').textContent = '';
+    const fimEl = document.createElement('div'); fimEl.className = 'cac-fim';
+    fimEl.innerHTML = `<h3>${venceu ? `${F.emoji} Você venceu a fase ${F.nome}!` : 'Quase lá! Treine mais um pouquinho 💪'}</h3>
+      <p class="arco-total">🎯 ${total} pontos <small>(meta ${F.meta})</small></p>
+      ${recorde ? '<p>⭐ Novo recorde!</p>' : ''}
+      ${primeira && prox ? `<p class="cac-ouro">🔓 Liberou a fase ${prox.emoji} ${prox.nome}!</p>` : ''}
+      ${primeira && F.premio.decor ? '<p class="cac-ouro">🏆 Você é o Campeão do reino! Ganhou o 🎯 Alvo dourado (Loja › 📦 Guardados)</p>' : ''}
+      <p class="cac-premio">+${fmtN(moedas)} 🪙 · +${fmtN(xp)} XP</p>
+      <button class="btn verde" data-arco-sair>Voltar</button>`;
+    ov.appendChild(fimEl);
+    fimEl.querySelector('[data-arco-sair]').addEventListener('click', () => { ov.remove(); abrir('arco'); });
   }
   // 🏰 castelo do jogador no meio da Ilha Medieval: começa em ruínas e evolui em 3 níveis
   const CASTELO = [
@@ -3811,6 +3904,23 @@
   ];
   // ===== Novidades de cada atualização: resumo + mini tutorial (adicione a nova versão no topo) =====
   const NOVIDADES = [
+    {v:'0.57', titulo:'⭐ Subir de nível ficou mais fácil', itens:[
+        '⭐ Os níveis do <b>11 em diante</b> agora pedem <b>bem menos XP</b>: no nível 36 é umas 3 vezes mais rápido, no 50 umas 4 vezes',
+        '📈 Sua barra de XP já mostra a diferença: o que você tem continua guardado, só falta menos para o próximo nível',
+        '🚀 Bora voltar a subir no ranking!']},
+    {v:'0.57', id:'0.57-arco', titulo:'🏹 Torneio de arco e flecha', nivel:45, itens:[
+        '🏹 Na <b>Ilha Medieval</b>, toque no botão <b>Arco</b> para entrar no torneio',
+        '🎯 O alvo de palha anda de um lado para o outro e a mira sobe e desce: toque na hora certa! São 5 flechas, o centro dourado vale 10',
+        '🥉 3 fases: <b>Aprendiz</b>, <b>Cavaleiro</b> (com vento 🍃) e <b>Campeão do reino</b>. Bata a meta para liberar a próxima',
+        '🏆 Quem vence o Campeão do reino ganha a decoração <b>🎯 Alvo dourado</b>',
+        '⏳ 3 rodadas, que voltam a cada 2 horas'],
+      passos:[
+        {txt:'O torneio fica na <b>Ilha Medieval</b> 🏰. Lá, toque no botão <b>🏹 Arco</b> aqui do lado.', el:() => MED && !janela ? $('#btnArco') : null, ok:() => janela === 'arco', botao:'Depois'},
+        {txt:'Escolha a fase e toque em <b>Começar</b>. Toque na tela quando a mira ✛ passar pelo centro do alvo. Boa sorte! 🎯', el:() => janela === 'arco' ? $('[data-acao=arco-ir]') : null, botao:'Entendi!'}]},
+    {v:'0.56', titulo:'🏷️ Plantação com informação', itens:[
+        '👆 Toque numa plantação <b>pronta</b>: além da foice, aparece qual é a semente, quanto ela rende e quantas você já tem no celeiro',
+        '💧 Se a plantação estiver sem água, o cartão mostra o nome dela junto do regador',
+        '⛵ O navio agora balança suave na água, sem travar']},
     {v:'0.55', titulo:'🌱 Plantações novas e navio de verdade', itens:[
         '🌾 As <b>plantações</b> ganharam visual novo e crescem em <b>fases</b>: brotinho, mudinha, planta crescendo e planta pronta',
         '🥕 Quando fica <b>pronta</b>, o fruto aparece no chão ao lado da planta (cenoura laranja, tomate, morango, abóbora, melancia...) — fica fácil saber o que colher',
@@ -3979,6 +4089,7 @@
       if (!bt && n) { bt = document.createElement('button'); bt.className = 'gbtn'; bt.id = 'btnColetar'; bt.addEventListener('click', coletarTudo); bt.innerHTML = '<i class="emo-gbtn">🧺</i><span>Coletar</span><b class="badge" id="badgeColetar"></b>'; $('.cantos.esq').appendChild(bt); }
       if (bt) { bt.style.display = n >= 1 ? '' : 'none'; $('#badgeColetar').style.display = 'block'; $('#badgeColetar').textContent = n; } }
     { const bc = $('#badgeCacada'); if (bc) { const r = estCacada().redes; bc.style.display = r ? 'block' : 'none'; bc.textContent = r; } }
+    { const ba = $('#badgeArco'); if (ba) { const r = estArco().aljavas; ba.style.display = r ? 'block' : 'none'; ba.textContent = r; } }
     const ba = $('#badgeAnimais'); ba.style.display = pend ? 'block' : 'none'; ba.textContent = pend > 99 ? '99+' : pend;
     $('#dicaCampo').textContent = dicaFerramenta();
   }
@@ -4027,8 +4138,10 @@
       posicionarSeletor(); return;
     }
     if (modoSel !== 'sementes') {
-      const col = modoSel === 'colher';
-      el.innerHTML = `<div class="sel-lista ferr"><button class="sem ferr-arr" data-ferr-arr="${modoSel}"><span class="ico">${col ? FOICE : ICO.regador}</span><small>${col ? 'Foice' : 'Regador'}</small></button></div>`;
+      const col = modoSel === 'colher', p = S.plots[alvoPlantio] || {}, c = p.c && crop(p.c); let card = '';
+      if (c) { const rende = 2 * (p.dobro ? 2 : 1), extra = (S.upg.adubo || 0) + (S.upg.maos || 0) > 0, bon = [p.dobro && '🌟 colheita dobrada', p.prot && '🧴 protegida', p.rap && '⚡ adubada'].filter(Boolean);
+        card = `<div class="tempo-card"><div class="tc-anel" style="--p:${col ? 100 : 0}"><span>${emojiItem(c)}</span></div><div class="tc-txt"><b>${c.nome}</b><small>${col ? `✅ Pronta para colher! · rende ${rende}${extra ? '+' : ''} · no celeiro: ${S.celeiro[c.id] || 0}` : '💧 Precisa de água para crescer'}</small>${bon.length ? `<em style="color:#2e8b2e">${bon.join(' · ')}</em>` : ''}</div></div>`; } // 🏷️ mostra qual é a semente também quando está pronta
+      el.innerHTML = card + `<div class="sel-lista ferr"><button class="sem ferr-arr" data-ferr-arr="${modoSel}"><span class="ico">${col ? FOICE : ICO.regador}</span><small>${col ? 'Foice' : 'Regador'}</small></button></div>`;
       posicionarSeletor(); return;
     }
     const atual = semAtual().id, lib = CROPS.filter(c => c.nivel <= S.nivel && podeAqui(c)), pags = Math.ceil(lib.length / 6); paginaSem = Math.min(paginaSem, pags - 1);
@@ -4048,7 +4161,7 @@
   }
 
   let janela = null, zonaSel = null;
-  const TITULOS = {barco:'🚢 Pedido do barco', castelo:'🏰 Castelo', cacada:'🦋 Caçada mágica', album:'📖 Álbum de criaturas', novidades:'🎉 Novidades', fabrica:'Fábrica', loja:'Loja', celeiro:'Celeiro', armazem:'Armazém', animais:'Animais', galpao:'Galpão', ajuda:'Como jogar', config:'Configurações', reset:'Recomeçar?', zona:'Terra nova', moinho:'Moinho', nome:'Nome do bichinho', perfil:'Seu personagem', pedidos:'🚚 Pedidos', porto:'⚓ Porto', passe:'🎁 Passe do Fazendeiro', amigos:'👥 Amigos', banca:'🏪 Banca', ranking:'🏆 Ranking', nuvem:'☁️ Qual fazenda usar?', contas:'👥 Trocar de conta', nomeRank:'✏️ Nome no ranking'};
+  const TITULOS = {barco:'🚢 Pedido do barco', castelo:'🏰 Castelo', cacada:'🦋 Caçada mágica', arco:'🏹 Torneio de arco e flecha', album:'📖 Álbum de criaturas', novidades:'🎉 Novidades', fabrica:'Fábrica', loja:'Loja', celeiro:'Celeiro', armazem:'Armazém', animais:'Animais', galpao:'Galpão', ajuda:'Como jogar', config:'Configurações', reset:'Recomeçar?', zona:'Terra nova', moinho:'Moinho', nome:'Nome do bichinho', perfil:'Seu personagem', pedidos:'🚚 Pedidos', porto:'⚓ Porto', passe:'🎁 Passe do Fazendeiro', amigos:'👥 Amigos', banca:'🏪 Banca', ranking:'🏆 Ranking', nuvem:'☁️ Qual fazenda usar?', contas:'👥 Trocar de conta', nomeRank:'✏️ Nome no ranking'};
   let janelaArg = null, perfilTemp = null;
   const ABAS = ['armazem', 'celeiro', 'galpao']; // só estas três dividem a mesma janela
   const SUBLOJA = {sementes:'🌱 Plantas', animais:'🐄 Animais', producao:'🏭 Produção', fazenda:'🏡 Fazenda', melhorias:'⚡ Melhorias', decoracao:'🌸 Decoração', insumos:'🧪 Adubos', materiais:'🧰 Materiais', guardados:'📦 Guardados'}; // na ordem do mais importante
@@ -4347,6 +4460,7 @@
     if (janela === 'castelo') h += htmlCastelo();
     if (janela === 'album') h += htmlAlbum();
     if (janela === 'cacada') h += htmlCacada();
+    if (janela === 'arco') h += htmlArco();
     if (janela === 'banca') h += htmlBanca();
     if (janela === 'amigos') h += (ON.user ? `<div class="subabas"><button data-social="amigos" class="${SOC.aba !== 'coop' ? 'ativa' : ''}">👥 Amigos</button><button data-social="coop" class="${SOC.aba === 'coop' ? 'ativa' : ''}">🤝 Cooperativa</button></div>` : '') + (SOC.aba === 'coop' && ON.user ? htmlCoop() : htmlAmigos());
     if (janela === 'nuvem') h += htmlNuvem();
@@ -4716,6 +4830,7 @@
     if (ac === 'dicas-tg') { S.dicas = S.dicas === false ? true : false; salvar(); renderJanela(); toast(S.dicas === false ? '💡 Dicas desligadas' : '💡 Dicas ligadas', 'bom'); return; }
     if (ac === 'tour-de-novo') { fechar(); iniciarTutExtra('tour'); return; }
     if (ac === 'cacada-ir') { comecarCacada(); return; }
+    if (ac === 'arco-ir') { comecarArco(+a.dataset.fase); return; }
     if (ac === 'barco-trocar') { S.barco = null; S.barcoVolta = Date.now() + 3600 * 1000; salvar(); renderJanela(); toast('🚢 Pedido dispensado. Um barco novo chega em 1 hora'); return; }
     if (ac === 'cuidar-todos') {
       const c = resumoCuidar();
@@ -4831,8 +4946,9 @@
         if (f && f.t0) { if (te) te.textContent = tempoCurto(f.dur - (Date.now() - f.t0)); if (br) br.style.width = Math.min(100, 100 * (Date.now() - f.t0) / f.dur) + '%'; }
       }
       if (hoverI >= 0) tip.textContent = textoTip(hoverI); else if (hoverObj) tip.textContent = textoObj(hoverObj);
-      animarAgua(seg); renderMissoes(); verificarTutorial();
+      renderMissoes(); verificarTutorial();
     }
+    animarAgua(seg); // água e navio a cada quadro (antes era 4x por segundo e o navio "travava")
     tiles.forEach((tl, i) => {
       if (!tl) return;
       tl.planta.rotation.z = Math.sin(seg * 1.6 + i) * .035;
@@ -6078,6 +6194,8 @@
       else if (!mostrarNovidades()) lembrarPasse(); } catch (e) {} }, 4500);
     if (MED && !VISITA && !$('#btnCacada')) { const b = document.createElement('button'); b.className = 'gbtn'; b.id = 'btnCacada'; b.dataset.abrir = 'cacada';
       b.innerHTML = '<i class="emo-gbtn">🦋</i><span>Caçada</span><b class="badge" id="badgeCacada"></b>'; $('.cantos.esq').appendChild(b); }
+    if (MED && !VISITA && !$('#btnArco')) { const b = document.createElement('button'); b.className = 'gbtn'; b.id = 'btnArco'; b.dataset.abrir = 'arco';
+      b.innerHTML = '<i class="emo-gbtn">🏹</i><span>Arco</span><b class="badge" id="badgeArco"></b>'; $('.cantos.esq').appendChild(b); }
     $('#telaLogin').classList.remove('on');
     if (MOBILE && comGesto) {
       try {
@@ -6246,7 +6364,7 @@
 
   // atalhos para testes no console: Terralia.dar(1000), Terralia.nivel(5)
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.protocol === 'file:') window.Terralia = { dar:(m = 1000) => { S.moedas += m; tudo(); }, nivel:n => { S.nivel = n; atualizarPlacasTerra(); tudo(); }, estado:() => S,
-    _teste:{ olhar:id => { const c = centro(objPorId(id)), d = camera.position.clone().sub(controls.target); controls.target.copy(c); camera.position.copy(c).add(d); controls.update(); }, tocar:id => clicarConstrucao(objPorId(id)), colher:i => { colher(i); tudo(); }, dica:() => mostrarDica(true), pomar:id => { colherPomar(objPorId(id)); tudo(); }, foco:(x, z) => { const d = camera.position.clone().sub(controls.target); controls.target.set(x, 0, z); camera.position.copy(controls.target).add(d); controls.update(); }, expulsar:() => expulsar(), zoom:d => { const v = camera.position.clone().sub(controls.target); v.setLength(d); camera.position.copy(controls.target).add(v); }, cena:() => scene, rend:() => renderer, matsvg:() => MAT_SVG, praga:i => { const p = S.plots[i]; p.pragaEm = Date.now() - 1000; atualizarTile(i); }, edit:() => editar.ativo, objPos:id => { const v = centro(objPorId(id)).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, sel:id => { entrarEdicao(); selecionar(objPorId(id)); }, grupos:() => { const r = []; scene.children.forEach(c => { let m = 0; c.traverse(o => { if (o.isMesh) m++; }); r.push([c.name || c.type + (c.userData && c.userData.tipo ? ':' + c.userData.tipo : ''), m]); }); r.sort((a, b) => b[1] - a[1]); return JSON.stringify(r.slice(0, 15)); }, info:() => { let n = 0, m = 0, st = 0; scene.traverse(o => { n++; if (o.isMesh) m++; if (!o.matrixAutoUpdate) st++; }); return JSON.stringify({calls:renderer.info.render.calls, tris:renderer.info.render.triangles, objetos:n, meshes:m, estaticos:st, geo:renderer.info.memory.geometries, tex:renderer.info.memory.textures, pr:renderer.getPixelRatio()}); },
+    _teste:{ olhar:id => { const c = centro(objPorId(id)), d = camera.position.clone().sub(controls.target); controls.target.copy(c); camera.position.copy(c).add(d); controls.update(); }, tocar:id => clicarConstrucao(objPorId(id)), tile:i => clicarTile(i), colher:i => { colher(i); tudo(); }, dica:() => mostrarDica(true), pomar:id => { colherPomar(objPorId(id)); tudo(); }, foco:(x, z) => { const d = camera.position.clone().sub(controls.target); controls.target.set(x, 0, z); camera.position.copy(controls.target).add(d); controls.update(); }, expulsar:() => expulsar(), zoom:d => { const v = camera.position.clone().sub(controls.target); v.setLength(d); camera.position.copy(controls.target).add(v); }, cena:() => scene, rend:() => renderer, matsvg:() => MAT_SVG, praga:i => { const p = S.plots[i]; p.pragaEm = Date.now() - 1000; atualizarTile(i); }, edit:() => editar.ativo, objPos:id => { const v = centro(objPorId(id)).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, sel:id => { entrarEdicao(); selecionar(objPorId(id)); }, grupos:() => { const r = []; scene.children.forEach(c => { let m = 0; c.traverse(o => { if (o.isMesh) m++; }); r.push([c.name || c.type + (c.userData && c.userData.tipo ? ':' + c.userData.tipo : ''), m]); }); r.sort((a, b) => b[1] - a[1]); return JSON.stringify(r.slice(0, 15)); }, info:() => { let n = 0, m = 0, st = 0; scene.traverse(o => { n++; if (o.isMesh) m++; if (!o.matrixAutoUpdate) st++; }); return JSON.stringify({calls:renderer.info.render.calls, tris:renderer.info.render.triangles, objetos:n, meshes:m, estaticos:st, geo:renderer.info.memory.geometries, tex:renderer.info.memory.textures, pr:renderer.getPixelRatio()}); },
       irPara:(x, z) => irPara(V3(x, 0, z)), centro:() => { focoCam = heroi.g.position.clone(); },
       editar:() => entrarEdicao(), comprar:t => comprarConstrucao(t), cancelar:() => cancelarSel(), nivelTela:n => mostrarNivel(n, [], premiosNivel(n)), abrir:(n, sb) => abrir(n, sb), sel:id => selecionar(objPorId(id)), mover:(x, z) => moverSel(V3(x, 0, z)), girar:() => girarSel(), ok:() => confirmarSel(), sair:() => sairEdicao(),
       filaIds:() => [heroi.atual, ...heroi.fila].filter(Boolean).map(a => (a.lista || [a.i]).length),
